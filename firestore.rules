@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper Functions
+    function isAuthenticated() {
+       return request.auth != null;
+    }
+    function isOwner(userId) {
+       return isAuthenticated() && request.auth.uid == userId;
+    }
+    function uidUnchanged() {
+       return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+    function uidNotModified() {
+       return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(['level', 'currentXp', 'gold', 'gems', 'streak', 'inventory', 'totalFocusTime', 'isGhostModeActive', 'uid']) &&
+             data.level is number && data.level >= 1 &&
+             data.currentXp is number && data.currentXp >= 0 &&
+             data.gold is number && data.gold >= 0 &&
+             data.gems is number && data.gems >= 0 &&
+             data.streak is number && data.streak >= 0 &&
+             data.inventory is list && data.inventory.size() <= 100 &&
+             data.totalFocusTime is number && data.totalFocusTime >= 0 &&
+             data.isGhostModeActive is bool &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data) && uidUnchanged();
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data) && uidNotModified();
+    }
+  }
+}
